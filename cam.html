@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>RB&amp;A Camera</title>
+<style>
+  html,body{margin:0;padding:0;height:100%;background:#111;color:#fff;
+    font-family:-apple-system,system-ui,Roboto,Arial,sans-serif;overflow:hidden}
+  #wrap{display:flex;flex-direction:column;height:100%}
+  #hint{padding:10px 12px;font-size:14px;text-align:center;color:#ddd;min-height:20px}
+  #stage{flex:1;position:relative;background:#000;overflow:hidden}
+  #v,#p{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+  #bar{padding:12px;display:flex;gap:8px;background:#111}
+  button{flex:1;padding:16px 8px;font-size:16px;font-weight:700;border:0;
+    border-radius:12px;color:#fff;-webkit-tap-highlight-color:transparent}
+  .go{background:#C62828}.ok{background:#2E7D32}.gy{background:#555}
+</style>
+</head>
+<body>
+<div id="wrap">
+  <div id="hint">Starting camera...</div>
+  <div id="stage"><video id="v" autoplay playsinline muted></video><img id="p" alt="" style="display:none"></div>
+  <div id="bar">
+    <button class="go" id="shoot">Take Photo</button>
+    <button class="ok" id="use" style="display:none">Use Photo</button>
+    <button class="gy" id="again" style="display:none">Retake</button>
+    <button class="gy" id="cancel">Cancel</button>
+  </div>
+  <input type="file" id="f" accept="image/*" style="display:none">
+</div>
+<script>
+(function(){
+  var q = new URLSearchParams(location.search);
+  var kind = q.get('k') === 'environment' ? 'environment' : 'user';
+  var target = null, stream = null, data = '';
+  function $(id){ return document.getElementById(id); }
+
+  window.addEventListener('message', function(e){
+    var d = e.data;
+    if (d && d.t === 'RBA_HELLO' && !target) target = e.origin;
+  });
+
+  function send(msg){
+    try { if (window.opener) window.opener.postMessage(msg, target || '*'); } catch(err){}
+  }
+  function stop(){
+    try { if (stream) stream.getTracks().forEach(function(t){ t.stop(); }); } catch(e){}
+    stream = null;
+  }
+  function shrink(src, cb){
+    var img = new Image();
+    img.onload = function(){
+      var w = img.width, h = img.height, M = 900;
+      if (w > M || h > M){ var s = Math.min(M/w, M/h); w = Math.round(w*s); h = Math.round(h*s); }
+      try {
+        var c = document.createElement('canvas');
+        c.width = w; c.height = h;
+        c.getContext('2d').drawImage(img, 0, 0, w, h);
+        cb(c.toDataURL('image/jpeg', 0.72));
+      } catch(e){ cb(src); }
+    };
+    img.onerror = function(){ cb(src); };
+    img.src = src;
+  }
+  function preview(d){
+    data = d; stop();
+    $('v').style.display = 'none';
+    $('p').src = d; $('p').style.display = 'block';
+    $('shoot').style.display = 'none';
+    $('use').style.display = 'block';
+    $('again').style.display = 'block';
+    $('hint').textContent = 'Happy with it? Tap Use Photo.';
+  }
+  function native(){
+    $('hint').textContent = 'Opening your camera...';
+    var f = $('f');
+    f.setAttribute('capture', kind);
+    f.value = '';
+    try { f.click(); } catch(e){ $('hint').textContent = 'Tap Take Photo to open the camera.'; }
+  }
+  function start(){
+    data = '';
+    $('p').style.display = 'none';
+    $('v').style.display = 'block';
+    $('use').style.display = 'none';
+    $('again').style.display = 'none';
+    $('shoot').style.display = 'block';
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return native();
+    navigator.mediaDevices.getUserMedia({ video: { facingMode: { ideal: kind } }, audio: false })
+      .then(function(s){
+        stream = s;
+        var v = $('v');
+        v.srcObject = s;
+        var pl = v.play();
+        if (pl && pl.catch) pl.catch(function(){});
+        $('hint').textContent = kind === 'user'
+          ? 'Look at the camera, then tap Take Photo.'
+          : 'Frame the job, then tap Take Photo.';
+      })
+      .catch(function(){ native(); });
+  }
+
+  $('f').addEventListener('change', function(e){
+    var file = e.target.files && e.target.files[0];
+    if (!file) return;
+    var rd = new FileReader();
+    rd.onload = function(ev){ shrink(ev.target.result, preview); };
+    rd.readAsDataURL(file);
+  });
+  $('shoot').onclick = function(){
+    var v = $('v');
+    if (stream && v.videoWidth){
+      var c = document.createElement('canvas');
+      c.width = v.videoWidth; c.height = v.videoHeight;
+      c.getContext('2d').drawImage(v, 0, 0);
+      shrink(c.toDataURL('image/jpeg', 0.85), preview);
+    } else { native(); }
+  };
+  $('again').onclick = start;
+  $('use').onclick = function(){
+    if (!data) return;
+    send({ t: 'RBA_PHOTO', d: data });
+    setTimeout(function(){ try { window.close(); } catch(e){} }, 250);
+  };
+  $('cancel').onclick = function(){
+    stop();
+    send({ t: 'RBA_CANCEL' });
+    setTimeout(function(){ try { window.close(); } catch(e){} }, 150);
+  };
+  window.addEventListener('pagehide', stop);
+  if (!window.opener) $('hint').textContent = 'Open this page from the RB&A app.';
+  start();
+})();
+</script>
+</body>
+</html>
