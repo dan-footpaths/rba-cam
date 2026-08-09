@@ -19,29 +19,35 @@ button{flex:1;padding:16px;border:0;border-radius:10px;font-size:17px;font-weigh
 <div id="bar"><button class="r" id="shot">Take Photo</button><button class="g" id="cx">Cancel</button></div>
 <script>
 var K=(new URLSearchParams(location.search)).get('k')==='env'?'environment':'user';
-var O=window.opener,st=null,v=document.getElementById('v'),msg=document.getElementById('msg'),help=document.getElementById('help'),shot=document.getElementById('shot');
-function post(o){try{if(O)O.postMessage(o,'*')}catch(e){}}
-function bye(){try{window.close()}catch(e){}setTimeout(function(){try{history.back()}catch(e){}},300)}
-function ok(s){st=s;v.srcObject=s;msg.textContent='Camera ready - tap Take Photo';help.style.display='none';shot.textContent='Take Photo';shot.className='r';shot.onclick=grab}
+var O=window.opener,st=null;
+var v=document.getElementById('v'),msg=document.getElementById('msg'),help=document.getElementById('help'),shot=document.getElementById('shot');
+function post(o){try{if(O&&!O.closed){O.postMessage(o,'*');return true}}catch(e){}return false}
+function bye(){try{window.close()}catch(e){}setTimeout(function(){msg.textContent='Done - tap Back to return to RB&A TechOps.'},600)}
+function warnNoLink(){help.style.display='block';help.innerHTML='<b>Heads up:</b> this page was not opened from the app, so the photo cannot be sent back. Open RB&amp;A TechOps and tap <b>Open Camera</b> / <b>Take Photo</b> from inside the app.'}
+function ok(s){st=s;v.srcObject=s;msg.textContent='Camera ready - tap Take Photo';help.style.display='none';shot.textContent='Take Photo';shot.className='r';shot.onclick=grab;if(!O)warnNoLink()}
 function fail(e){
- msg.textContent='Camera blocked ('+((e&&e.name)||'error')+')';
- help.style.display='block';
- help.innerHTML='<b>Fix it once, takes 20 seconds:</b><br>1. Tap the <b>lock / (i)</b> icon beside the web address above &rarr; <b>Permissions</b> &rarr; <b>Camera</b> &rarr; <b>Allow</b> (or <b>Reset</b>).<br>2. If Camera is not listed there, open Android <b>Settings &rarr; Apps &rarr; Chrome &rarr; Permissions &rarr; Camera &rarr; Allow</b>.<br>3. Tap <b>Try Again</b> below.';
- shot.textContent='Try Again';shot.className='b';shot.onclick=start;
+msg.textContent='Camera blocked ('+((e&&e.name)||'error')+')';
+help.style.display='block';
+help.innerHTML='<b>Fix it once, takes 20 seconds:</b><br>1. Tap the <b>lock / (i)</b> icon beside the web address above &rarr; <b>Permissions</b> &rarr; <b>Camera</b> &rarr; <b>Allow</b> (or <b>Reset</b>).<br>2. If Camera is not listed there, open Android <b>Settings &rarr; Apps &rarr; Chrome &rarr; Permissions &rarr; Camera &rarr; Allow</b>.<br>3. Tap <b>Try Again</b> below.';
+shot.textContent='Try Again';shot.className='b';shot.onclick=start;
 }
 function start(){
- msg.textContent='Opening camera...';help.style.display='none';
- if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)return fail({name:'unsupported'});
- navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:K}},audio:false}).then(ok)
- .catch(function(){return navigator.mediaDevices.getUserMedia({video:true,audio:false}).then(ok)})
- .catch(fail);
+msg.textContent='Opening camera...';help.style.display='none';
+if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)return fail({name:'unsupported'});
+navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:K}},audio:false}).then(ok)
+.catch(function(){return navigator.mediaDevices.getUserMedia({video:true,audio:false}).then(ok)})
+.catch(fail);
 }
 function grab(){
- if(!st)return start();
- var c=document.createElement('canvas'),w=v.videoWidth||720,h=v.videoHeight||960,s=Math.min(1,900/Math.max(w,h));
- c.width=w*s;c.height=h*s;c.getContext('2d').drawImage(v,0,0,c.width,c.height);
- try{st.getTracks().forEach(function(t){t.stop()})}catch(e){}
- post({t:'RBA_PHOTO',d:c.toDataURL('image/jpeg',0.72)});setTimeout(bye,150);
+if(!st)return start();
+var c=document.createElement('canvas'),w=v.videoWidth||720,h=v.videoHeight||960,s=Math.min(1,900/Math.max(w,h));
+c.width=w*s;c.height=h*s;c.getContext('2d').drawImage(v,0,0,c.width,c.height);
+var d=c.toDataURL('image/jpeg',0.72);
+if(post({t:'RBA_PHOTO',d:d})){try{st.getTracks().forEach(function(t){t.stop()})}catch(e){}msg.textContent='Photo sent - returning to the app...';setTimeout(bye,250);return}
+msg.textContent='Photo taken, but the link back to the app was lost.';
+help.style.display='block';
+help.innerHTML='<b>Nothing was sent.</b><br>Go back to <b>RB&amp;A TechOps</b> and tap <b>Take Photo</b> there again, then use the camera page it opens. Do not open this page from a bookmark or from history.';
+shot.textContent='Try Again';shot.className='b';shot.onclick=start;
 }
 document.getElementById('cx').onclick=function(){try{if(st)st.getTracks().forEach(function(t){t.stop()})}catch(e){}post({t:'RBA_CANCEL'});bye()};
 start();
