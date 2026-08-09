@@ -1,40 +1,48 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>RB&amp;A Camera</title>
-<style>html,body{margin:0;height:100%;background:#111;color:#fff;font-family:system-ui,Roboto,Arial,sans-serif}
-#wrap{display:flex;flex-direction:column;height:100%}
-#hint{padding:12px;font-size:15px;text-align:center;color:#ddd}
-#stage{flex:1;position:relative;background:#000}
-#p{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-#bar{padding:12px;display:flex;flex-wrap:wrap;gap:8px}
-button{flex:1 1 40%;padding:18px 8px;font-size:17px;font-weight:700;border:0;border-radius:12px;color:#fff}
-.go{background:#C62828}.ok{background:#2E7D32}.gy{background:#555}</style></head>
-<body><div id="wrap">
-<div id="hint">Opening camera...</div>
-<div id="stage"><img id="p" alt="" style="display:none"></div>
-<div id="bar">
-<button class="go" id="open">Open Camera</button>
-<button class="ok" id="use" style="display:none">Use Photo</button>
-<button class="gy" id="again" style="display:none">Retake</button>
-<button class="gy" id="cancel">Cancel</button>
-</div>
-<input type="file" id="f" accept="image/*" capture="user" style="display:none">
-</div>
+<html><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>RB&A Camera</title>
+<style>
+html,body{margin:0;height:100%;background:#000;color:#fff;font:16px/1.45 system-ui,Arial}
+#msg{padding:10px 12px;text-align:center;background:#111;font-size:14px}
+#wrap{position:relative;height:calc(100% - 170px);background:#222}
+video{width:100%;height:100%;object-fit:cover;background:#222}
+#help{display:none;padding:12px 14px;background:#2a2100;color:#ffeeba;font-size:14px}
+#help b{color:#ffd54f}
+#bar{display:flex;gap:8px;padding:10px}
+button{flex:1;padding:16px;border:0;border-radius:10px;font-size:17px;font-weight:700;color:#fff}
+.r{background:#c62828}.g{background:#555}.b{background:#1565c0}
+</style></head><body>
+<div id="msg">Opening camera...</div>
+<div id="wrap"><video id="v" autoplay playsinline muted></video></div>
+<div id="help"></div>
+<div id="bar"><button class="r" id="shot">Take Photo</button><button class="g" id="cx">Cancel</button></div>
 <script>
-(function(){
- var kind=new URLSearchParams(location.search).get('k')==='environment'?'environment':'user';
- var target=null,data='';
- function $(i){return document.getElementById(i);}
- window.addEventListener('message',function(e){var d=e.data;if(d&&d.t==='RBA_HELLO'&&!target)target=e.origin;});
- function send(m){try{if(window.opener)window.opener.postMessage(m,target||'*');}catch(e){}}
- function shrink(src,cb){var im=new Image();im.onload=function(){var w=im.width,h=im.height,M=900;if(w>M||h>M){var s=Math.min(M/w,M/h);w=Math.round(w*s);h=Math.round(h*s);}try{var c=document.createElement('canvas');c.width=w;c.height=h;c.getContext('2d').drawImage(im,0,0,w,h);cb(c.toDataURL('image/jpeg',0.72));}catch(e){cb(src);}};im.onerror=function(){cb(src);};im.src=src;}
- function openCam(){var f=$('f');f.setAttribute('capture',kind);f.value='';$('hint').textContent='Opening camera... if nothing happens tap Open Camera.';try{f.click();}catch(e){}}
- $('f').addEventListener('change',function(e){var file=e.target.files&&e.target.files[0];if(!file){return;}var rd=new FileReader();rd.onload=function(ev){shrink(ev.target.result,function(d){data=d;$('p').src=d;$('p').style.display='block';$('open').style.display='none';$('use').style.display='block';$('again').style.display='block';$('hint').textContent='Happy with it? Tap Use Photo.';});};rd.readAsDataURL(file);});
- $('open').onclick=openCam;
- $('again').onclick=function(){data='';$('p').style.display='none';$('use').style.display='none';$('again').style.display='none';$('open').style.display='block';openCam();};
- $('use').onclick=function(){if(!data)return;send({t:'RBA_PHOTO',d:data});setTimeout(function(){try{window.close();}catch(e){}},250);};
- $('cancel').onclick=function(){send({t:'RBA_CANCEL'});setTimeout(function(){try{window.close();}catch(e){}},150);};
- setTimeout(openCam,150);
-})();
+var K=(new URLSearchParams(location.search)).get('k')==='env'?'environment':'user';
+var O=window.opener,st=null,v=document.getElementById('v'),msg=document.getElementById('msg'),help=document.getElementById('help'),shot=document.getElementById('shot');
+function post(o){try{if(O)O.postMessage(o,'*')}catch(e){}}
+function bye(){try{window.close()}catch(e){}setTimeout(function(){try{history.back()}catch(e){}},300)}
+function ok(s){st=s;v.srcObject=s;msg.textContent='Camera ready - tap Take Photo';help.style.display='none';shot.textContent='Take Photo';shot.className='r';shot.onclick=grab}
+function fail(e){
+ msg.textContent='Camera blocked ('+((e&&e.name)||'error')+')';
+ help.style.display='block';
+ help.innerHTML='<b>Fix it once, takes 20 seconds:</b><br>1. Tap the <b>lock / (i)</b> icon beside the web address above &rarr; <b>Permissions</b> &rarr; <b>Camera</b> &rarr; <b>Allow</b> (or <b>Reset</b>).<br>2. If Camera is not listed there, open Android <b>Settings &rarr; Apps &rarr; Chrome &rarr; Permissions &rarr; Camera &rarr; Allow</b>.<br>3. Tap <b>Try Again</b> below.';
+ shot.textContent='Try Again';shot.className='b';shot.onclick=start;
+}
+function start(){
+ msg.textContent='Opening camera...';help.style.display='none';
+ if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia)return fail({name:'unsupported'});
+ navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:K}},audio:false}).then(ok)
+ .catch(function(){return navigator.mediaDevices.getUserMedia({video:true,audio:false}).then(ok)})
+ .catch(fail);
+}
+function grab(){
+ if(!st)return start();
+ var c=document.createElement('canvas'),w=v.videoWidth||720,h=v.videoHeight||960,s=Math.min(1,900/Math.max(w,h));
+ c.width=w*s;c.height=h*s;c.getContext('2d').drawImage(v,0,0,c.width,c.height);
+ try{st.getTracks().forEach(function(t){t.stop()})}catch(e){}
+ post({t:'RBA_PHOTO',d:c.toDataURL('image/jpeg',0.72)});setTimeout(bye,150);
+}
+document.getElementById('cx').onclick=function(){try{if(st)st.getTracks().forEach(function(t){t.stop()})}catch(e){}post({t:'RBA_CANCEL'});bye()};
+start();
 </script></body></html>
